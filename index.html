@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Color Association Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            transition: background-color 0.3s ease;
+        }
+
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        #circle-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(60vw, 60vh);
+            height: min(60vw, 60vh);
+            max-width: 400px;
+            max-height: 400px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.5s ease;
+        }
+
+        #circle-container.small {
+            top: 20%;
+            width: min(20vw, 20vh);
+            height: min(20vw, 20vh);
+            max-width: 150px;
+            max-height: 150px;
+        }
+
+        #circle {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            transition: all 0.3s ease;
+        }
+
+        #text-display {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: clamp(2rem, 8vw, 6rem);
+            font-weight: bold;
+            text-align: center;
+            max-width: 90%;
+            word-wrap: break-word;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        #circle-text-display {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 0.8rem;
+            font-weight: bold;
+            text-align: center;
+            max-width: 90%;
+            word-wrap: break-word;
+            pointer-events: none;
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        #circle-container.small #circle-text-display {
+            opacity: 1;
+            font-size: 1rem;
+        }
+
+        #input-container {
+            position: absolute;
+            bottom: 10vh;
+            width: 90%;
+            max-width: 500px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        #word-input {
+            width: 100%;
+            padding: 1rem;
+            font-size: 1.2rem;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.9);
+            text-align: center;
+            outline: none;
+        }
+
+        #progress {
+            font-size: 1rem;
+            opacity: 0.7;
+            font-weight: 500;
+        }
+
+        #result-container {
+            display: none;
+            width: 100vw;
+            height: 100vh;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 2rem;
+            padding: 2rem;
+            background: #f5f5f5;
+        }
+
+        #preview-canvas {
+            max-width: 90vw;
+            max-height: 60vh;
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+        }
+
+        #download-btn {
+            padding: 1rem 2rem;
+            font-size: 1.2rem;
+            font-weight: bold;
+            background: #1DA1F2;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        #download-btn:hover {
+            background: #1a8cd8;
+        }
+
+        #download-btn:active {
+            transform: scale(0.98);
+        }
+
+        #restart-btn {
+            padding: 1rem 2rem;
+            font-size: 1.2rem;
+            font-weight: bold;
+            background: #657786;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        #restart-btn:hover {
+            background: #556575;
+        }
+
+        #restart-btn:active {
+            transform: scale(0.98);
+        }
+
+        .button-group {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        @media (max-width: 768px) {
+            #circle-container {
+                width: 70vw;
+                height: 70vw;
+            }
+
+            #circle-container.small {
+                width: 25vw;
+                height: 25vw;
+            }
+
+            #input-container {
+                bottom: 15vh;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="circle-container">
+            <div id="circle"></div>
+            <div id="circle-text-display"></div>
+        </div>
+        <div id="text-display"></div>
+        <div id="input-container">
+            <div id="progress">1 / 6</div>
+            <input type="text" id="word-input" placeholder="色から連想する言葉を入力" autocomplete="off">
+        </div>
+    </div>
+
+    <div id="result-container">
+        <canvas id="preview-canvas"></canvas>
+        <div class="button-group">
+            <button id="download-btn">画像をダウンロード</button>
+            <button id="restart-btn">もう一度</button>
+        </div>
+    </div>
+
+    <script>
+        // HSL to RGB conversion
+        function hslToRgb(h, s, l) {
+            s /= 100;
+            l /= 100;
+            const k = n => (n + h / 30) % 12;
+            const a = s * Math.min(l, 1 - l);
+            const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+            return [
+                Math.round(255 * f(0)),
+                Math.round(255 * f(8)),
+                Math.round(255 * f(4))
+            ];
+        }
+
+        // コントラスト比計算
+        function getLuminance(r, g, b) {
+            const [rs, gs, bs] = [r, g, b].map(c => {
+                c = c / 255;
+                return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
+        }
+
+        function getContrastRatio(rgb1, rgb2) {
+            const lum1 = getLuminance(rgb1[0], rgb1[1], rgb1[2]);
+            const lum2 = getLuminance(rgb2[0], rgb2[1], rgb2[2]);
+            const lighter = Math.max(lum1, lum2);
+            const darker = Math.min(lum1, lum2);
+            return (lighter + 0.05) / (darker + 0.05);
+        }
+
+        function rgbToHex(r, g, b) {
+            return '#' + [r, g, b].map(x => {
+                const hex = x.toString(16);
+                return hex.length === 1 ? '0' + hex : hex;
+            }).join('');
+        }
+
+        // WCAG準拠の配色生成（6色バランス版）
+        function generateAccessibleColorPair() {
+            let bgHue, fgHue, bgColor, fgColor, attempts = 0;
+            const maxAttempts = 1000;
+
+            // 事前に計画された色相を使用
+            if (!gameState.plannedHues || gameState.plannedHues.length === 0) {
+                console.error('No planned hues available');
+                // フォールバック
+                bgHue = Math.floor(Math.random() * 360);
+            } else {
+                bgHue = gameState.plannedHues[gameState.currentRound];
+            }
+
+            do {
+                // 彩度と明度をランダムに（広範囲）
+                const bgSat = 20 + Math.random() * 80; // 20-100%
+                const bgLight = 10 + Math.random() * 80; // 10-90%
+                
+                bgColor = hslToRgb(bgHue, bgSat, bgLight);
+
+                // 前景色の色相（より自由に選択）
+                // 60-300度のオフセットでより多様な組み合わせ
+                const hueOffset = 60 + Math.random() * 240;
+                fgHue = (bgHue + hueOffset) % 360;
+                
+                // 前景色の彩度もランダムに
+                const fgSat = 20 + Math.random() * 80;
+                
+                // 明度はコントラスト確保のため背景と大きく差をつける
+                // 背景が暗い→明るい前景、背景が明るい→暗い前景、中間は自由
+                let fgLight;
+                if (bgLight < 30) {
+                    // 背景が暗い場合は明るい前景
+                    fgLight = 50 + Math.random() * 40;
+                } else if (bgLight > 60) {
+                    // 背景が明るい場合は暗い前景
+                    fgLight = 10 + Math.random() * 40;
+                } else {
+                    // 中間の場合は自由に（ただし背景と離す）
+                    fgLight = Math.random() > 0.5 ? 10 + Math.random() * 30 : 60 + Math.random() * 30;
+                }
+                
+                fgColor = hslToRgb(fgHue, fgSat, fgLight);
+
+                attempts++;
+                if (attempts > maxAttempts) {
+                    // フォールバック
+                    bgColor = hslToRgb(bgHue, 70, Math.random() > 0.5 ? 20 : 80);
+                    fgColor = bgColor[0] + bgColor[1] + bgColor[2] > 384 ? [20, 20, 20] : [240, 240, 240];
+                    break;
+                }
+            } while (getContrastRatio(bgColor, fgColor) < 4.5);
+
+            return {
+                background: rgbToHex(...bgColor),
+                foreground: rgbToHex(...fgColor),
+                hue: bgHue
+            };
+        }
+
+        // 6色分の色相を事前に計画
+        function planColorHues(totalRounds) {
+            // 360度を等分して基準点を作る
+            const baseStep = 360 / totalRounds;
+            const hues = [];
+            
+            for (let i = 0; i < totalRounds; i++) {
+                // 基準点にランダムな揺らぎを加える（±20度）
+                const baseHue = i * baseStep;
+                const jitter = -20 + Math.random() * 40;
+                const hue = (baseHue + jitter + 360) % 360;
+                hues.push(Math.floor(hue));
+            }
+            
+            // シャッフルして順番をランダムに
+            for (let i = hues.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [hues[i], hues[j]] = [hues[j], hues[i]];
+            }
+            
+            return hues;
+        }
+
+        // ゲーム状態
+        const gameState = {
+            currentRound: 0,
+            totalRounds: 6,
+            entries: [],
+            plannedHues: []
+        };
+
+        const gameContainer = document.getElementById('game-container');
+        const resultContainer = document.getElementById('result-container');
+        const circleContainer = document.getElementById('circle-container');
+        const circle = document.getElementById('circle');
+        const textDisplay = document.getElementById('text-display');
+        const circleTextDisplay = document.getElementById('circle-text-display');
+        const wordInput = document.getElementById('word-input');
+        const progress = document.getElementById('progress');
+        const previewCanvas = document.getElementById('preview-canvas');
+        const downloadBtn = document.getElementById('download-btn');
+        const restartBtn = document.getElementById('restart-btn');
+
+        let currentColors = null;
+
+        // ラウンド開始
+        function startRound() {
+            currentColors = generateAccessibleColorPair();
+            
+            document.body.style.backgroundColor = currentColors.background;
+            circle.style.backgroundColor = currentColors.foreground;
+            textDisplay.style.color = currentColors.foreground;
+            circleTextDisplay.style.color = currentColors.foreground;
+            textDisplay.textContent = '';
+            circleTextDisplay.textContent = '';
+            wordInput.value = '';
+            wordInput.style.color = currentColors.foreground;
+            progress.style.color = currentColors.foreground;
+            
+            // 丸を元のサイズと位置に戻す
+            circleContainer.classList.remove('small');
+            
+            gameState.currentRound++;
+            progress.textContent = `${gameState.currentRound} / ${gameState.totalRounds}`;
+            
+            wordInput.focus();
+        }
+
+        // 入力処理
+        wordInput.addEventListener('input', (e) => {
+            const text = e.target.value;
+            
+            if (text) {
+                // テキストがある場合、丸を小さくして上に移動
+                circleContainer.classList.add('small');
+                textDisplay.textContent = text;
+                circleTextDisplay.textContent = text;
+            } else {
+                // テキストがない場合、丸を元の位置に戻す
+                circleContainer.classList.remove('small');
+                textDisplay.textContent = '';
+                circleTextDisplay.textContent = '';
+            }
+        });
+
+        wordInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && wordInput.value.trim()) {
+                gameState.entries.push({
+                    word: wordInput.value.trim(),
+                    background: currentColors.background,
+                    foreground: currentColors.foreground,
+                    hue: currentColors.hue
+                });
+
+                if (gameState.currentRound < gameState.totalRounds) {
+                    setTimeout(startRound, 300);
+                } else {
+                    setTimeout(generateFinalImage, 500);
+                }
+            }
+        });
+
+        // 最終画像生成
+        function generateFinalImage() {
+            gameContainer.style.display = 'none';
+            resultContainer.style.display = 'flex';
+
+            const canvas = previewCanvas;
+            const ctx = canvas.getContext('2d');
+            
+            const width = 1200;
+            const height = 675;
+            const rowHeight = height / gameState.totalRounds;
+            
+            canvas.width = width;
+            canvas.height = height;
+
+            gameState.entries.forEach((entry, index) => {
+                const y = index * rowHeight;
+                
+                // 背景
+                ctx.fillStyle = entry.background;
+                ctx.fillRect(0, y, width, rowHeight);
+                
+                // テキスト
+                ctx.fillStyle = entry.foreground;
+                ctx.font = 'bold 60px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                const maxWidth = width * 0.9;
+                const textY = y + rowHeight / 2;
+                
+                ctx.fillText(entry.word, width / 2, textY, maxWidth);
+            });
+        }
+
+        // ダウンロード
+        downloadBtn.addEventListener('click', () => {
+            const link = document.createElement('a');
+            link.download = `color-association-${Date.now()}.png`;
+            link.href = previewCanvas.toDataURL('image/png');
+            link.click();
+        });
+
+        // リスタート
+        restartBtn.addEventListener('click', () => {
+            // ゲーム状態をリセット
+            gameState.currentRound = 0;
+            gameState.entries = [];
+            gameState.plannedHues = planColorHues(gameState.totalRounds);
+            
+            // 画面を切り替え
+            resultContainer.style.display = 'none';
+            gameContainer.style.display = 'flex';
+            
+            // ゲーム開始
+            startRound();
+        });
+
+        // ゲーム初期化と開始
+        gameState.plannedHues = planColorHues(gameState.totalRounds);
+        startRound();
+    </script>
+</body>
+</html>
